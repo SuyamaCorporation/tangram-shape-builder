@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>タングラム シェイプビルダー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+<header class="p-4 border-b border-slate-700">
+  <h1 class="text-xl font-bold">タングラム シェイプビルダー</h1>
+  <p class="text-sm text-slate-400">7ピースをドラッグ/回転/反転して形を作る</p>
+</header>
+<main class="p-6 grid gap-4 md:grid-cols-3">
+  <section class="md:col-span-2 bg-slate-800 rounded p-2">
+    <svg id="s" viewBox="0 0 600 600" class="w-full aspect-square bg-slate-900 rounded touch-none"></svg>
+  </section>
+  <aside class="bg-slate-800 rounded p-4 space-y-3 text-sm">
+    <div>目標: <span id="tgt">シルエット表示</span></div>
+    <div class="flex gap-2 flex-wrap">
+      <button id="tgtSq" class="px-2 py-1 bg-emerald-600 rounded">正方形</button>
+      <button id="tgtHex" class="px-2 py-1 bg-emerald-600 rounded">六角</button>
+      <button id="tgtCat" class="px-2 py-1 bg-emerald-600 rounded">猫</button>
+      <button id="tgtHouse" class="px-2 py-1 bg-emerald-600 rounded">家</button>
+    </div>
+    <div class="border-t border-slate-700 pt-2">
+      <p>選択中: <span id="selN">-</span></p>
+      <div class="flex gap-2">
+        <button id="rl" class="px-2 py-1 bg-sky-600 rounded">↺ -15°</button>
+        <button id="rr" class="px-2 py-1 bg-sky-600 rounded">↻ +15°</button>
+        <button id="fl" class="px-2 py-1 bg-yellow-600 rounded">反転</button>
+      </div>
+    </div>
+    <button id="reset" class="px-3 py-1 bg-red-600 rounded">配置リセット</button>
+    <p class="text-xs text-slate-400">操作: ピースドラッグで移動。クリックで選択→上の回転/反転ボタン。</p>
+  </aside>
+</main>
+<script>
+const svg=document.getElementById('s');
+const colors=['#f472b6','#fb923c','#a78bfa','#34d399','#38bdf8','#facc15','#fbbf24'];
+const S=80;
+const pieces=[
+  {name:'大三角1',pts:[[0,0],[2,0],[0,2]]},
+  {name:'大三角2',pts:[[0,0],[2,0],[0,2]]},
+  {name:'中三角',pts:[[0,0],[Math.sqrt(2),0],[0,Math.sqrt(2)]]},
+  {name:'小三角1',pts:[[0,0],[1,0],[0,1]]},
+  {name:'小三角2',pts:[[0,0],[1,0],[0,1]]},
+  {name:'正方形',pts:[[0,0],[Math.sqrt(2)*0.5,-Math.sqrt(2)*0.5],[Math.sqrt(2),0],[Math.sqrt(2)*0.5,Math.sqrt(2)*0.5]]},
+  {name:'平行四辺形',pts:[[0,0],[1,0],[1.5,Math.sqrt(2)*0.5],[0.5,Math.sqrt(2)*0.5]]},
+];
+let state=pieces.map((p,i)=>({x:50+i*70,y:50+(i%3)*80,rot:0,flip:1,i}));
+let sel=null,drag=null;
+const targets={
+  sq:'<rect x="150" y="150" width="300" height="300" fill="#334155" opacity="0.4"/>',
+  hex:'<polygon points="300,120 480,220 480,380 300,480 120,380 120,220" fill="#334155" opacity="0.4"/>',
+  cat:'<polygon points="200,400 400,400 400,200 350,150 250,150 200,200" fill="#334155" opacity="0.4"/><polygon points="220,170 250,110 280,170" fill="#334155" opacity="0.4"/><polygon points="320,170 350,110 380,170" fill="#334155" opacity="0.4"/>',
+  house:'<polygon points="150,450 450,450 450,250 300,150 150,250" fill="#334155" opacity="0.4"/>'
+};
+let target='sq';
+function draw(){
+  svg.innerHTML=targets[target];
+  state.forEach((s,i)=>{
+    const p=pieces[i];
+    const tr=Math.cos(s.rot*Math.PI/180),tri=Math.sin(s.rot*Math.PI/180);
+    const cx=s.x,cy=s.y;
+    const scaled=p.pts.map(([x,y])=>{const xf=x*s.flip;
+      return[cx+(xf*tr-y*tri)*S,cy+(xf*tri+y*tr)*S];});
+    const pts=scaled.map(([x,y])=>`${x},${y}`).join(' ');
+    const poly=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    poly.setAttribute('points',pts);poly.setAttribute('fill',colors[i]);poly.setAttribute('stroke',sel===i?'#facc15':'#0f172a');poly.setAttribute('stroke-width',sel===i?4:2);poly.style.cursor='move';
+    poly.addEventListener('mousedown',e=>{sel=i;const r=svg.getBoundingClientRect();const xs=svg.viewBox.baseVal.width/r.width;drag={i,ox:(e.clientX-r.left)*xs-s.x,oy:(e.clientY-r.top)*xs-s.y};draw();updateSel();});
+    poly.addEventListener('touchstart',e=>{sel=i;const t=e.touches[0];const r=svg.getBoundingClientRect();const xs=svg.viewBox.baseVal.width/r.width;drag={i,ox:(t.clientX-r.left)*xs-s.x,oy:(t.clientY-r.top)*xs-s.y};draw();updateSel();e.preventDefault();});
+    svg.appendChild(poly);});}
+svg.addEventListener('mousemove',e=>{if(drag){const r=svg.getBoundingClientRect();const xs=svg.viewBox.baseVal.width/r.width;state[drag.i].x=(e.clientX-r.left)*xs-drag.ox;state[drag.i].y=(e.clientY-r.top)*xs-drag.oy;draw();}});
+svg.addEventListener('touchmove',e=>{if(drag){const t=e.touches[0];const r=svg.getBoundingClientRect();const xs=svg.viewBox.baseVal.width/r.width;state[drag.i].x=(t.clientX-r.left)*xs-drag.ox;state[drag.i].y=(t.clientY-r.top)*xs-drag.oy;draw();e.preventDefault();}});
+svg.addEventListener('mouseup',()=>drag=null);svg.addEventListener('touchend',()=>drag=null);
+function updateSel(){document.getElementById('selN').textContent=sel!==null?pieces[sel].name:'-';}
+document.getElementById('rl').onclick=()=>{if(sel!==null){state[sel].rot-=15;draw();}};
+document.getElementById('rr').onclick=()=>{if(sel!==null){state[sel].rot+=15;draw();}};
+document.getElementById('fl').onclick=()=>{if(sel!==null){state[sel].flip*=-1;draw();}};
+document.getElementById('reset').onclick=()=>{state=pieces.map((p,i)=>({x:50+i*70,y:50+(i%3)*80,rot:0,flip:1,i}));sel=null;draw();updateSel();};
+document.getElementById('tgtSq').onclick=()=>{target='sq';draw();document.getElementById('tgt').textContent='正方形';};
+document.getElementById('tgtHex').onclick=()=>{target='hex';draw();document.getElementById('tgt').textContent='六角';};
+document.getElementById('tgtCat').onclick=()=>{target='cat';draw();document.getElementById('tgt').textContent='猫';};
+document.getElementById('tgtHouse').onclick=()=>{target='house';draw();document.getElementById('tgt').textContent='家';};
+draw();
+</script>
+</body>
+</html>
